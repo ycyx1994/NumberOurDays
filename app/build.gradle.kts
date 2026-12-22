@@ -12,6 +12,33 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+val releaseVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 3
+val releaseVersionName = providers.gradleProperty("versionName").orNull ?: "1.1.0"
+
+// release-date-fix S2.2: release packaging must fail fast with setup guidance when signing is missing,
+// rather than silently producing an unsigned APK. Debug builds and unit tests never require keystore.
+gradle.taskGraph.whenReady {
+    val packagingTasks = setOf("assembleRelease", "bundleRelease", "packageRelease")
+    val packagingRelease = allTasks.any { t ->
+        t.project.path == project.path && packagingTasks.contains(t.name)
+    }
+    if (packagingRelease) {
+        val propsFile = rootProject.file("keystore.properties")
+        if (!propsFile.isFile) {
+            throw GradleException(
+                "缺少 keystore.properties：请复制 keystore.properties.example 到项目根目录并填写签名信息后再构建 release（debug 构建与单测无需签名）。",
+            )
+        }
+        val storeProp = keystoreProps.getProperty("storeFile")
+        if (storeProp.isNullOrBlank()) {
+            throw GradleException("keystore.properties 缺少 storeFile（参考 keystore.properties.example）。")
+        }
+        if (!project.file(storeProp).isFile) {
+            throw GradleException("签名 keystore 文件不存在：${project.file(storeProp).absolutePath}（请检查 storeFile 路径）。")
+        }
+    }
+}
+
 android {
     namespace = "com.numberourdays.app"
     compileSdk = 35
@@ -20,8 +47,8 @@ android {
         applicationId = "com.numberourdays.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = releaseVersionCode
+        versionName = releaseVersionName
     }
 
     signingConfigs {

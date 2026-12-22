@@ -46,6 +46,17 @@ export ANDROID_HOME=$HOME/Library/Android/sdk
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Release（需本地签名配置；缺 `keystore.properties` 或 keystore 文件会快速失败并给出提示，不会静默产出未签名包）：
+
+```bash
+cp keystore.properties.example keystore.properties
+# 填入本地 RSA keystore 信息（keystore.properties 与 *.keystore 均已 gitignore，切勿提交）
+# storeFile 相对 app/ 目录解析，例如 storeFile=../app/nod-release.keystore
+./gradlew :app:assembleRelease
+# 产物：app/build/outputs/apk/release/app-release.apk（已签名）
+# 也可通过 -PversionName=1.2.0 -PversionCode=4 覆盖默认版本号（CI 推 v* tag 时自动带入 tag 的 versionName）
+```
+
 ### iOS
 
 需要 Xcode + xcodegen。详见 [iosApp/README.md](iosApp/README.md)。

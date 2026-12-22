@@ -5,9 +5,9 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/shared/build/xcode-frameworks"
 CONFIG="${1:-Debug}"
 
-export GRADLE_USER_HOME="${GRADLE_USER_HOME:-/tmp/gradle-home-nod}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-GRADLE="${GRADLELE:-$HOME/.gradle/wrapper/dists/gradle-8.11.1-all/6gcpoccneql1b0krsle0llw37/gradle-8.11.1/bin/gradle}"
+# Use the repo Gradle wrapper by default; allow GRADLE env override when needed.
+GRADLE="${GRADLE:-$ROOT/gradlew}"
 
 if [[ "$CONFIG" == "Release" ]]; then
   TASK=":shared:linkReleaseFrameworkIosSimulatorArm64"
