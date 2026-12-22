@@ -45,7 +45,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     text = body,
                 )
                 if (event.repeatUnit != RepeatUnit.NONE) {
-                    ReminderScheduler.schedule(context, event, afterFire = true)
+                    ReminderScheduler.schedule(context, event)
                 }
             } finally {
                 pendingResult.finish()

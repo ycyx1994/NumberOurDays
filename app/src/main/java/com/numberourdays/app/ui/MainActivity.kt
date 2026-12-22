@@ -2,6 +2,7 @@ package com.numberourdays.app.ui
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,10 +17,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -36,20 +34,30 @@ import com.numberourdays.app.ui.settings.SettingsScreen
 import com.numberourdays.app.ui.theme.NumberOurDaysTheme
 import com.numberourdays.app.widget.HolidayWidgetReceiver
 
+/** One-shot deep-link request driven by Activity state (survives warm onNewIntent without setContent). */
+private data class DeepLinkRequest(
+    val eventId: String? = null,
+    val openHolidays: Boolean = false,
+)
+
 class MainActivity : ComponentActivity() {
+    private val deepLinkRequest = mutableStateOf(DeepLinkRequest())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         NotificationHelper.createChannel(this)
+        // Only consume launch intent extras on a fresh task launch, not on configuration-change restore.
+        if (savedInstanceState == null) {
+            deepLinkRequest.value = intent.toDeepLinkRequest()
+        }
         setContent {
             NumberOurDaysTheme {
                 RequestNotificationPermission()
                 NodApp(
-                    initialEventId = intent?.getStringExtra(NotificationHelper.EXTRA_EVENT_ID),
-                    openHolidays = intent?.getBooleanExtra(
-                        HolidayWidgetReceiver.EXTRA_OPEN_HOLIDAYS,
-                        false,
-                    ) == true,
+                    deepLinkEventId = deepLinkRequest.value.eventId,
+                    openHolidays = deepLinkRequest.value.openHolidays,
+                    onDeepLinkConsumed = { deepLinkRequest.value = DeepLinkRequest() },
                 )
             }
         }
@@ -58,20 +66,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val eventId = intent.getStringExtra(NotificationHelper.EXTRA_EVENT_ID)
-        val openHolidays = intent.getBooleanExtra(
-            HolidayWidgetReceiver.EXTRA_OPEN_HOLIDAYS,
-            false,
-        )
-        if (eventId != null || openHolidays) {
-            setContent {
-                NumberOurDaysTheme {
-                    RequestNotificationPermission()
-                    NodApp(initialEventId = eventId, openHolidays = openHolidays)
-                }
-            }
+        // Do NOT call setContent here: Compose reuses the existing Composition, so remember/LaunchedEffect(Unit)
+        // would keep the old consumed values. Updating state drives a targeted navigation effect instead.
+        val target = intent.toDeepLinkRequest()
+        if (target.eventId != null || target.openHolidays) {
+            deepLinkRequest.value = target
         }
     }
+
+    private fun Intent?.toDeepLinkRequest(): DeepLinkRequest = DeepLinkRequest(
+        eventId = this?.getStringExtra(NotificationHelper.EXTRA_EVENT_ID),
+        openHolidays = this?.getBooleanExtra(HolidayWidgetReceiver.EXTRA_OPEN_HOLIDAYS, false) == true,
+    )
 }
 
 @Composable
@@ -90,22 +96,24 @@ private fun RequestNotificationPermission() {
 
 @Composable
 private fun NodApp(
-    initialEventId: String? = null,
+    deepLinkEventId: String? = null,
     openHolidays: Boolean = false,
+    onDeepLinkConsumed: () -> Unit = {},
 ) {
     val nav = rememberNavController()
-    var deepLinkId by rememberSaveable { mutableStateOf(initialEventId.orEmpty()) }
-    var pendingHolidays by rememberSaveable { mutableStateOf(openHolidays) }
 
-    LaunchedEffect(Unit) {
-        val id = deepLinkId
-        if (id.isNotEmpty()) {
-            nav.navigate("detail/$id")
-            deepLinkId = ""
+    // Keyed on the current request values: resetting state on consumption re-arms the effect so tapping
+    // the same widget/notification twice in a row still navigates.
+    LaunchedEffect(deepLinkEventId, openHolidays) {
+        val id = deepLinkEventId
+        if (!id.isNullOrBlank()) {
+            nav.navigate("detail/${Uri.encode(id)}")
         }
-        if (pendingHolidays) {
+        if (openHolidays) {
             nav.navigate("holidays")
-            pendingHolidays = false
+        }
+        if (!id.isNullOrBlank() || openHolidays) {
+            onDeepLinkConsumed()
         }
     }
 
@@ -142,7 +150,7 @@ private fun NodApp(
     ) {
         composable("home") {
             HomeScreen(
-                onOpenDetail = { id -> nav.navigate("detail/$id") },
+                onOpenDetail = { id -> nav.navigate("detail/${Uri.encode(id)}") },
                 onOpenSettings = { nav.navigate("settings") },
                 onOpenAdd = { nav.navigate("edit") },
                 onOpenHolidays = { nav.navigate("holidays") },
@@ -164,7 +172,7 @@ private fun NodApp(
             DetailScreen(
                 eventId = id,
                 onBack = { nav.popBackStack() },
-                onEdit = { editId -> nav.navigate("edit?id=$editId") },
+                onEdit = { editId -> nav.navigate("edit?id=${Uri.encode(editId)}") },
             )
         }
         composable(

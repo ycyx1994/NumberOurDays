@@ -183,9 +183,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                             message = note ?: context.getString(R.string.import_file_empty)
                             return@TextButton
                         }
-                        repo.saveAll(DayEventCodec.merge(repo.loadEvents(), evts))
+                        val merged = DayEventCodec.merge(repo.loadEvents(), evts)
+                        repo.saveAll(merged)
                         importText = ""
-                        message = context.getString(R.string.import_file_merged, repo.loadEvents().size, note?.let { "，$it" } ?: "")
+                        message = context.getString(R.string.import_file_merged, merged.size, note?.let { "，$it" } ?: "")
                     }) { Text(stringResource(R.string.import_merge), color = MaterialTheme.colorScheme.primary) }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = { confirmReplace = true }) {
@@ -276,8 +277,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             confirmButton = {
                 Row {
                     TextButton(onClick = {
-                        repo.saveAll(DayEventCodec.merge(repo.loadEvents(), incoming))
-                        message = context.getString(R.string.import_file_merged, repo.loadEvents().size, noteSuffix)
+                        val merged = DayEventCodec.merge(repo.loadEvents(), incoming)
+                        repo.saveAll(merged)
+                        message = context.getString(R.string.import_file_merged, merged.size, noteSuffix)
                         showFileImportConfirm = false
                         pendingFileImport = null
                         pendingFileImportNote = null

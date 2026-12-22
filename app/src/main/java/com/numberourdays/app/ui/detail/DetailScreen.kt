@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
@@ -74,6 +75,7 @@ fun DetailScreen(
 ) {
     val repo = App.repository
     val events by repo.events.collectAsState()
+    val initialLoaded by repo.initialLoaded.collectAsState()
     val event = events.find { it.id == eventId }
     val today = rememberCurrentDate()
 
@@ -88,16 +90,28 @@ fun DetailScreen(
                 title = event?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.detail),
                 onBack = onBack,
                 actions = {
-                    IconButton(onClick = { onEdit(eventId) }) {
-                        Icon(
-                            Icons.Default.Edit,
-                            contentDescription = stringResource(R.string.edit),
-                        )
+                    if (event != null) {
+                        IconButton(onClick = { onEdit(eventId) }) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.edit),
+                            )
+                        }
                     }
                 },
             )
         },
     ) { padding ->
+        if (!initialLoaded) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+            return@Scaffold
+        }
+
         if (event == null) {
             Text(
                 text = stringResource(R.string.event_missing),
