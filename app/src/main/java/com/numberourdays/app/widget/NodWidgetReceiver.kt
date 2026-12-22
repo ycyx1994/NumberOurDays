@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.View
+import android.os.Bundle
 import android.widget.RemoteViews
 import androidx.core.content.res.ResourcesCompat
 import com.numberourdays.app.R
@@ -51,11 +52,33 @@ class NodWidgetReceiver : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        scope.launch {
-            val display = nearestDisplay(context)
-            appWidgetIds.forEach { id ->
-                appWidgetManager.updateAppWidget(id, buildViews(context, display))
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val display = nearestDisplay(context)
+                appWidgetIds.forEach { id ->
+                    val opts = appWidgetManager.getAppWidgetOptions(id)
+                    appWidgetManager.updateAppWidget(id, buildViews(context, display, opts))
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val display = nearestDisplay(context)
+                appWidgetManager.updateAppWidget(appWidgetId, buildViews(context, display, newOptions))
+            } finally {
+                pendingResult.finish()
             }
         }
     }
@@ -108,41 +131,47 @@ class NodWidgetReceiver : AppWidgetProvider() {
             return bmp
         }
 
-        private fun buildViews(context: Context, display: com.numberourdays.app.data.DayEventDisplay?): RemoteViews {
-            val wide = RemoteViews(context.packageName, R.layout.widget_daycount_wide)
-            val compact = RemoteViews(context.packageName, R.layout.widget_daycount)
-            listOf(wide, compact).forEach { views ->
-                if (display == null) {
-                    views.setTextViewText(R.id.widget_title, context.getString(R.string.widget_empty_title))
-                    views.setTextViewText(R.id.widget_tag, context.getString(R.string.app_name))
-                    views.setTextViewText(R.id.widget_meta, context.getString(R.string.widget_empty_meta))
-                    views.setTextViewText(R.id.widget_unit, "")
-                    views.setImageViewResource(R.id.widget_value, android.R.color.transparent)
-                    val pi = mainPending(context, null)
-                    views.setOnClickPendingIntent(R.id.widget_root, pi)
-                } else {
-                    val tag = display.repeatLabel
-                        ?: when (display.kind) {
-                            EventKind.COUNTDOWN -> "倒数"
-                            EventKind.ELAPSED -> "已过"
-                            EventKind.TODAY -> "今天"
-                            EventKind.REPEAT -> "重复"
-                        }
-                    views.setTextViewText(R.id.widget_tag, context.getString(R.string.next_prefix, tag))
-                    views.setTextViewText(R.id.widget_title, display.title)
-                    views.setTextViewText(R.id.widget_meta, display.date)
-                    views.setTextViewText(R.id.widget_unit, context.getString(R.string.unit_day))
-                    val sp = context.resources.displayMetrics.scaledDensity
-                    val px = if (views === wide) 56f * sp else 40f * sp
-                    views.setImageViewBitmap(
-                        R.id.widget_value,
-                        numberBitmap(context, display.days.toString(), px),
-                    )
-                    val pi = mainPending(context, display.id)
-                    views.setOnClickPendingIntent(R.id.widget_root, pi)
-                }
+        private fun buildViews(
+            context: Context,
+            display: com.numberourdays.app.data.DayEventDisplay?,
+            options: Bundle,
+        ): RemoteViews {
+            // OPTION_APPWIDGET_MIN_WIDTH / HEIGHT are already dp — never divide by density.
+            val rawW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            val rawH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            val widthDp = if (rawW > 0) rawW else 120
+            val heightDp = if (rawH > 0) rawH else 120
+            val layout = WidgetLayoutRules.dayCountLayoutFor(widthDp, heightDp)
+            val views = RemoteViews(context.packageName, layout)
+
+            if (display == null) {
+                views.setTextViewText(R.id.widget_title, context.getString(R.string.widget_empty_title))
+                views.setTextViewText(R.id.widget_tag, context.getString(R.string.app_name))
+                views.setTextViewText(R.id.widget_meta, context.getString(R.string.widget_empty_meta))
+                views.setTextViewText(R.id.widget_unit, "")
+                views.setImageViewResource(R.id.widget_value, android.R.color.transparent)
+                views.setOnClickPendingIntent(R.id.widget_root, mainPending(context, null))
+            } else {
+                val tag = display.repeatLabel
+                    ?: when (display.kind) {
+                        EventKind.COUNTDOWN -> "倒数"
+                        EventKind.ELAPSED -> "已过"
+                        EventKind.TODAY -> "今天"
+                        EventKind.REPEAT -> "重复"
+                    }
+                views.setTextViewText(R.id.widget_tag, context.getString(R.string.next_prefix, tag))
+                views.setTextViewText(R.id.widget_title, display.title)
+                views.setTextViewText(R.id.widget_meta, display.date)
+                views.setTextViewText(R.id.widget_unit, context.getString(R.string.unit_day))
+                val sp = context.resources.displayMetrics.scaledDensity
+                val px = WidgetLayoutRules.dayCountNumberSizeSp(layout) * sp
+                views.setImageViewBitmap(
+                    R.id.widget_value,
+                    numberBitmap(context, display.days.toString(), px),
+                )
+                views.setOnClickPendingIntent(R.id.widget_root, mainPending(context, display.id))
             }
-            return compact
+            return views
         }
 
         private fun mainPending(context: Context, eventId: String?): PendingIntent {
