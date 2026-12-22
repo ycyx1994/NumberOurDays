@@ -5,11 +5,13 @@ import kotlinx.datetime.Clock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
@@ -62,7 +64,7 @@ object DayEventCodec {
     )
 
     private fun DayEventDto.toDomainOrNull(): DayEvent? {
-        if (id.isEmpty() || date.isEmpty()) return null
+        if (id.isEmpty() || title.isBlank() || !DateCalculator.isValidDate(date)) return null
         return DayEvent(
             id = id,
             title = title,
@@ -71,7 +73,9 @@ object DayEventCodec {
             starred = starred,
             starRank = starRank,
             repeatUnit = RepeatUnit.from(repeatUnit),
-            repeatInterval = repeatInterval.coerceAtLeast(1),
+            // Clamp to domain contract 1..999 (matches validateForm) so imported huge intervals
+            // cannot overflow LocalDate calculations or crash every screen on next launch.
+            repeatInterval = repeatInterval.coerceIn(1, 999),
             remindEnabled = remindEnabled,
             remindHour = remindHour.coerceIn(0, 23),
             remindMinute = remindMinute.coerceIn(0, 59),
@@ -119,27 +123,43 @@ object DayEventCodec {
     fun parseBackup(text: String): Pair<List<DayEvent>, String?> {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return emptyList<DayEvent>() to "内容为空"
-        return try {
-            val data = json.parseToJsonElement(trimmed).jsonObject
-            val arr = data["events"]?.jsonArray ?: return emptyList<DayEvent>() to "缺少 events 数组"
-            val events = mutableListOf<DayEvent>()
-            var skipped = 0
-            for (element in arr) {
-                val e = migrate(element as? JsonObject)
-                if (e != null && e.title.isNotBlank() && DateCalculator.isValidDate(e.date)) events.add(e)
-                else skipped++
-            }
-            val note = if (skipped > 0) "跳过 $skipped 条无效" else null
-            events to note
+        val root = try {
+            json.parseToJsonElement(trimmed)
         } catch (_: Exception) {
-            emptyList<DayEvent>() to "不是合法 JSON"
+            return emptyList<DayEvent>() to "不是合法 JSON"
         }
+        if (root is JsonArray) {
+            return emptyList<DayEvent>() to "备份格式不正确：不支持裸数组，需为含 events 的 JSON 对象"
+        }
+        val data = root as? JsonObject
+            ?: return emptyList<DayEvent>() to "不是合法 JSON"
+        val schemaVersion = data["schemaVersion"]?.jsonPrimitive?.intOrNull
+        if (schemaVersion != null && schemaVersion > 1) {
+            return emptyList<DayEvent>() to "不支持的新版本备份（schemaVersion=$schemaVersion）"
+        }
+        if (!data.containsKey("events")) {
+            return emptyList<DayEvent>() to "缺少 events 数组"
+        }
+        val arr = data["events"] as? JsonArray
+            ?: return emptyList<DayEvent>() to "events 字段不是数组"
+        val events = mutableListOf<DayEvent>()
+        var skipped = 0
+        for (element in arr) {
+            val e = migrate(element as? JsonObject)
+            if (e != null) events.add(e)
+            else skipped++
+        }
+        val note = if (skipped > 0) "跳过 $skipped 条无效" else null
+        return events to note
     }
 
     /**
      * Merge by id, then by natural key (title+date+repeat) so re-importing a
      * backup or overlapping demo rows does not create duplicate cards.
      * When only the natural key matches, the winning row keeps the local id.
+     * If an update renames a row onto ANOTHER surviving row's natural key (or frees a key another
+     * row shares), colliding rows are folded together so the output never contains two rows
+     * with the same natural key (and repeated imports stay idempotent).
      */
     fun merge(local: List<DayEvent>, incoming: List<DayEvent>): List<DayEvent> {
         fun naturalKey(e: DayEvent): String = listOf(
@@ -149,35 +169,42 @@ object DayEventCodec {
             e.repeatInterval.toString(),
         ).joinToString("|")
 
-        val map = LinkedHashMap<String, DayEvent>()
-        val keyToId = HashMap<String, String>()
-        local.forEach { l ->
-            map[l.id] = l
-            val key = naturalKey(l)
-            if (!keyToId.containsKey(key)) {
-                keyToId[key] = l.id
-            }
-        }
+        val result = LinkedHashMap<String, DayEvent>()
+        local.forEach { l -> result[l.id] = l }
+
         incoming.forEach { r ->
-            val l = map[r.id] ?: keyToId[naturalKey(r)]?.let { map[it] }
-            when {
-                l == null -> {
-                    map[r.id] = r
-                    keyToId[naturalKey(r)] = r.id
-                }
-                r.updatedAt >= l.updatedAt -> {
-                    val updated = r.copy(id = l.id)
-                    map[l.id] = updated
-                    // Content may rename the natural key; drop the stale index entry.
-                    keyToId.remove(naturalKey(l))
-                    keyToId[naturalKey(updated)] = l.id
-                }
-                else -> {
-                    keyToId[naturalKey(l)] = l.id
+            val targetKey = if (result.containsKey(r.id)) {
+                r.id
+            } else {
+                val rKey = naturalKey(r)
+                result.keys.firstOrNull { naturalKey(result.getValue(it)) == rKey }
+            }
+
+            if (targetKey == null) {
+                result[r.id] = r
+                return@forEach
+            }
+
+            val existing = result.getValue(targetKey)
+            var candidate = if (r.updatedAt >= existing.updatedAt) r.copy(id = existing.id) else existing
+            val newKey = naturalKey(candidate)
+
+            // Fold any OTHER surviving entry that now shares the new natural key into this slot.
+            var otherKey = result.keys.firstOrNull { k ->
+                k != targetKey && naturalKey(result.getValue(k)) == newKey
+            }
+            while (otherKey != null) {
+                val other = result.getValue(otherKey)
+                candidate = if (other.updatedAt >= candidate.updatedAt) other.copy(id = existing.id) else candidate
+                result.remove(otherKey)
+                otherKey = result.keys.firstOrNull { k ->
+                    k != targetKey && naturalKey(result.getValue(k)) == newKey
                 }
             }
+            // Preserve insertion position of targetKey (LinkedHashMap keeps order on value overwrite).
+            result[targetKey] = candidate
         }
-        return map.values.toList()
+        return result.values.toList()
     }
 }
 

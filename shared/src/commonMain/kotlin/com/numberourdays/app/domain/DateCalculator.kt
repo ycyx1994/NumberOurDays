@@ -59,21 +59,45 @@ object DateCalculator {
      */
     fun resolveNextDate(anchorDate: String, unit: RepeatUnit, interval: Int, ref: LocalDate = today()): LocalDate {
         val anchor = parse(anchorDate) ?: return ref
-        if (unit == RepeatUnit.NONE) return anchor
-        var next = anchor
-        val step = max(1, interval)
-        var n = 0
-        var guard = 0
-        while (next < ref && guard < 20000) {
-            n += 1
-            next = when (unit) {
-                RepeatUnit.DAY -> anchor.plus(DatePeriod(days = n * step))
-                RepeatUnit.WEEK -> anchor.plus(DatePeriod(days = n * step * 7))
-                RepeatUnit.MONTH -> plusMonthsFromAnchor(anchor, (n.toLong() * step))
-                RepeatUnit.YEAR -> plusYearsFromAnchor(anchor, (n.toLong() * step))
-                RepeatUnit.NONE -> next
+        if (unit == RepeatUnit.NONE || ref <= anchor) return anchor
+        // Interval contract is 1..999 (same as validateForm / DayEventCodec); Long math avoids Int overflow.
+        val step = interval.toLong().coerceIn(1L, 999L)
+        val stepDays = when (unit) {
+            RepeatUnit.DAY -> step
+            RepeatUnit.WEEK -> step * 7L
+            else -> 0L
+        }
+        // Jump straight near ref instead of stepping from 0 (blind stepping freezes anchors >20000 steps ago).
+        var k = when (unit) {
+            RepeatUnit.DAY, RepeatUnit.WEEK -> diffDays(anchor, ref) / stepDays
+            RepeatUnit.MONTH -> {
+                val monthsDiff = (ref.year.toLong() - anchor.year.toLong()) * 12L +
+                    (ref.monthNumber - anchor.monthNumber)
+                monthsDiff / step
             }
-            guard++
+            RepeatUnit.YEAR -> (ref.year.toLong() - anchor.year.toLong()) / step
+            RepeatUnit.NONE -> 0L
+        }.coerceAtLeast(0L)
+
+        fun occurrenceAt(index: Long): LocalDate = when (unit) {
+            RepeatUnit.DAY, RepeatUnit.WEEK -> anchor.plus(DatePeriod(days = (index * stepDays).toInt()))
+            RepeatUnit.MONTH -> plusMonthsFromAnchor(anchor, index * step)
+            RepeatUnit.YEAR -> plusYearsFromAnchor(anchor, index * step)
+            RepeatUnit.NONE -> anchor
+        }
+
+        var next = occurrenceAt(k)
+        // At most 1-2 adjustments from the estimate; guarantee next >= ref without an arbitrary cap.
+        while (next < ref) {
+            k++
+            next = occurrenceAt(k)
+        }
+        // And minimal k such that occurrence(k) >= ref (clamping can push month-end day past early ref).
+        while (k > 0L) {
+            val prev = occurrenceAt(k - 1)
+            if (prev < ref) break
+            k--
+            next = prev
         }
         return next
     }
@@ -103,7 +127,7 @@ object DateCalculator {
     fun computeDisplay(event: DayEvent, ref: LocalDate = today()): DayEventDisplay {
         val anchor = parse(event.date) ?: ref
         val unit = event.repeatUnit
-        val interval = max(1, event.repeatInterval)
+        val interval = event.repeatInterval.coerceIn(1, 999)
         val elapsed = max(0, diffDays(anchor, ref))
         val repeatLabel = formatRepeatLabel(unit, interval)
 
@@ -153,8 +177,10 @@ object DateCalculator {
         list.sortedWith(
             compareByDescending<DayEventDisplay> { it.starred }
                 .thenBy { rank(it) }
-                .thenBy {
-                    if (rank(it) == 2) it.sortDate.reversed() else it.sortDate
+                .thenComparator { a, b ->
+                    // rank 2 is ELAPSED: sort by ISO date descending (most recent first).
+                    // Never String.reversed(), which reverses characters ("2026-05-10" -> "01-50-6202").
+                    if (rank(a) == 2) b.sortDate.compareTo(a.sortDate) else a.sortDate.compareTo(b.sortDate)
                 }
                 .thenBy { it.id }
         )

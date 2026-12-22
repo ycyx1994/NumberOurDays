@@ -63,32 +63,40 @@ object WeappDomain {
 
     fun createId(): String = createEventId()
 
-    fun validateForm(title: String, date: String, unit: String, interval: Int): String {
+    fun validateForm(title: String, date: String, unit: String, interval: Double): String {
         val u = RepeatUnit.from(unit)
-        return DateCalculator.validateForm(title, date, u, interval) ?: ""
+        // Keep title/date error priority from DateCalculator (probe with a valid interval first).
+        DateCalculator.validateForm(title, date, u, 1)?.let { return it }
+        if (u != RepeatUnit.NONE) {
+            // JS numbers may arrive fractional or NaN; Kotlin Int comparisons alone would let 1.5 / NaN pass.
+            if (interval.isNaN() || interval.isInfinite() || interval % 1.0 != 0.0) return "重复间隔需为整数"
+            if (interval < 1.0) return "重复间隔至少为 1"
+            if (interval > 999.0) return "重复间隔过大"
+        }
+        return DateCalculator.validateForm(title, date, u, interval.toInt()) ?: ""
     }
 
-    fun computeDisplayJson(eventJson: String, todayIso: String = today()): String {
+    fun computeDisplayJson(eventJson: String, todayIso: String = today()): String = runCatching {
         val e = DayEventCodec.migrate(eventJson) ?: return ""
         val ref = DateCalculator.parse(todayIso) ?: DateCalculator.today()
-        return json.encodeToString(DateCalculator.computeDisplay(e, ref).toDto())
-    }
+        json.encodeToString(DateCalculator.computeDisplay(e, ref).toDto())
+    }.getOrElse { "" }
 
-    fun sortDisplaysJson(eventsJson: String, todayIso: String = today()): String {
+    fun sortDisplaysJson(eventsJson: String, todayIso: String = today()): String = runCatching {
         val list = parseEventList(eventsJson)
         val ref = DateCalculator.parse(todayIso) ?: DateCalculator.today()
         val displays = DateCalculator.sortEvents(list.map { DateCalculator.computeDisplay(it, ref) })
-        return json.encodeToString(displays.map { it.toDto() })
-    }
+        json.encodeToString(displays.map { it.toDto() })
+    }.getOrElse { "[]" }
 
     /** Pick nearest countdown/repeat for the home hero (matches Android pickNearest). */
-    fun pickNearestJson(displaysJson: String): String {
+    fun pickNearestJson(displaysJson: String): String = runCatching {
         val list = json.decodeFromString<List<DisplayDto>>(displaysJson.ifEmpty { "[]" })
         // Rebuild minimal display-like ranking using days + kind string
         val candidates = list.filter { it.days > 0 && (it.kind == "REPEAT" || it.kind == "COUNTDOWN") }
         val best = candidates.minByOrNull { it.days } ?: list.firstOrNull()
-        return if (best == null) "" else json.encodeToString(best)
-    }
+        if (best == null) "" else json.encodeToString(best)
+    }.getOrElse { "" }
 
     /**
      * Next/ongoing legal holiday, or {} when none remain.
@@ -141,23 +149,23 @@ object WeappDomain {
     }
 
     /** Remaining duration toward the detail target for the given unit (DAY/MONTH/YEAR). */
-    fun targetDurationJson(eventJson: String, unit: String, todayIso: String = today()): String {
+    fun targetDurationJson(eventJson: String, unit: String?, todayIso: String = today()): String = runCatching {
         val e = DayEventCodec.migrate(eventJson) ?: return ""
         val ref = DateCalculator.parse(todayIso) ?: DateCalculator.today()
         val display = DateCalculator.computeDisplay(e, ref)
         val target = DateCalculator.detailTargetDate(display)
         val breakdown = DateCalculator.convertDuration(ref, target)
-        return json.encodeToString(breakdown.toDto(unit))
-    }
+        json.encodeToString(breakdown.toDto(unit ?: "DAY"))
+    }.getOrElse { "" }
 
     /** Elapsed since anchor; zeros for future (countdown) dates. */
-    fun elapsedDurationJson(eventJson: String, unit: String, todayIso: String = today()): String {
+    fun elapsedDurationJson(eventJson: String, unit: String?, todayIso: String = today()): String = runCatching {
         val e = DayEventCodec.migrate(eventJson) ?: return ""
         val ref = DateCalculator.parse(todayIso) ?: DateCalculator.today()
         val anchor = DateCalculator.parse(e.date) ?: ref
         val breakdown = DateCalculator.elapsedSince(anchor, ref)
-        return json.encodeToString(breakdown.toDto(unit))
-    }
+        json.encodeToString(breakdown.toDto(unit ?: "DAY"))
+    }.getOrElse { "" }
 
     fun serialize(eventsJson: String): String {
         val events = parseEventList(eventsJson)
@@ -171,16 +179,16 @@ object WeappDomain {
         return """{"events":$arr,"note":$noteJson}"""
     }
 
-    fun mergeJson(localJson: String, incomingJson: String): String {
+    fun mergeJson(localJson: String, incomingJson: String): String = runCatching {
         val merged = DayEventCodec.merge(parseEventList(localJson), parseEventList(incomingJson))
-        return merged.joinToString(",", prefix = "[", postfix = "]") { DayEventCodec.toJson(it) }
-    }
+        merged.joinToString(",", prefix = "[", postfix = "]") { DayEventCodec.toJson(it) }
+    }.getOrElse { localJson.ifEmpty { "[]" } }
 
     private fun parseEventList(raw: String): List<DayEvent> {
         val t = raw.trim()
-        if (t.isEmpty()) return emptyList()
-        val array = if (t.startsWith("[")) t else "[$t]"
-        return DayEventCodec.parseEventsArray(array)
+        // Only accept JSON arrays; do not wrap an object/envelope into [envelope] and silently misread it.
+        if (!t.startsWith("[")) return emptyList()
+        return DayEventCodec.parseEventsArray(t)
     }
 
     private fun DayEventDisplay.toDto() = DisplayDto(
