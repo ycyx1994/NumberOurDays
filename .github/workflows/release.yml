@@ -28,6 +28,9 @@ on:
       ref:
         description: "Optional branch / tag / commit to build from (default: UI-selected ref)"
         required: false
+      version_code:
+        description: "Optional explicit versionCode override (useful for prerelease verification builds)"
+        required: false
 
 permissions:
   contents: write
@@ -87,11 +90,13 @@ jobs:
       - name: Build release APK
         env:
           RELEASE_TAG: ${{ steps.tag.outputs.name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
         run: |
           VERSION_NAME="${RELEASE_TAG#v}"
           VERSION_CODE_ARG=()
-          # Derive monotonic versionCode from semver tag (major*1000000 + minor*1000 + patch) so upgrades install cleanly.
-          if [[ "$RELEASE_TAG" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+          if [ -n "${INPUT_VERSION_CODE:-}" ]; then
+            VERSION_CODE_ARG=("-PversionCode=$INPUT_VERSION_CODE")
+          elif [[ "$RELEASE_TAG" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
             MAJ="${BASH_REMATCH[1]}"; MIN="${BASH_REMATCH[2]}"; PAT="${BASH_REMATCH[3]}"
             if [ "$MIN" -lt 1000 ] && [ "$PAT" -lt 1000 ]; then
               AUTO_CODE=$(( MAJ * 1000000 + MIN * 1000 + PAT ))
@@ -105,6 +110,7 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.name }}
           name: ${{ steps.tag.outputs.name }}
+          prerelease: ${{ contains(steps.tag.outputs.name, '-') }}
           generate_release_notes: true
           files: |
             app/build/outputs/apk/release/app-release.apk
