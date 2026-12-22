@@ -3,6 +3,7 @@ import Shared
 
 struct DetailView: View {
     @ObservedObject var store: EventStore
+    @ObservedObject private var todayClock: TodayClock = TodayClock.shared
     let eventId: String
     /// 提供后在详情栏工具栏挂 + 号（内屏右缘竖栏 / 推入态顶部栏）。
     var onAdd: (() -> Void)? = nil
@@ -18,7 +19,7 @@ struct DetailView: View {
     var body: some View {
         ScrollView {
             if let event {
-                let d = store.display(for: event)
+                let d = store.display(for: event, ref: todayClock.today)
                 VStack(alignment: .leading, spacing: 16) {
                     hero(d)
 
@@ -41,7 +42,7 @@ struct DetailView: View {
                         metaRow(
                             "提醒",
                             d.remindEnabled
-                                ? "已开 · \(d.remindHour):\(String(format: "%02d", d.remindMinute))"
+                                ? "已开 · \(String(format: "%02d:%02d", d.remindHour, d.remindMinute))"
                                 : "未开启"
                         )
                         if let note = d.note, !note.isEmpty {
@@ -133,17 +134,17 @@ struct DetailView: View {
     private func durationParts(_ d: DayEventDisplay) -> (value: Int, suffix: String) {
         let target = DateCalculator.shared.detailTargetDate(event: d)
         let breakdown = DateCalculator.shared.convertDuration(
-            from: DateCalculator.shared.today(),
+            from: todayClock.today,
             to: target
         )
         let shown = DateCalculator.shared.formatDuration(b: breakdown, unit: unit)
-        var parts: [String] = [shown.unitLabel, shown.rest].filter { !$0.isEmpty }
+        let parts: [String] = [shown.unitLabel, shown.rest].filter { !$0.isEmpty }
         return (Int(shown.value), parts.joined(separator: " "))
     }
 
     private func elapsedParts(_ d: DayEventDisplay) -> (value: Int32, unitLabel: String, rest: String)? {
-        let anchor = DateCalculator.shared.parse(text: d.date) ?? DateCalculator.shared.today()
-        let today = DateCalculator.shared.today()
+        let today = todayClock.today
+        let anchor = DateCalculator.shared.parse(text: d.date) ?? today
         let bd = DateCalculator.shared.elapsedSince(anchor: anchor, today: today)
         let shown = DateCalculator.shared.formatDuration(b: bd, unit: unit)
         return (shown.value, shown.unitLabel, shown.rest)

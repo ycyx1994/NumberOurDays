@@ -11,13 +11,17 @@ struct HomeView: View {
     @State private var showHolidays = false
     /// iPhone Duo 外屏为紧凑宽度，内屏为常规宽度；主卡高度据此调整。
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var todayClock: TodayClock = TodayClock.shared
+    @State private var heroPage = 0
 
-    private var displays: [DayEventDisplay] { store.sortedDisplays() }
+    private var displays: [DayEventDisplay] { store.sortedDisplays(ref: todayClock.today) }
+    private var heroSlides: [DayEventDisplay] { Array(DateCalculator.shared.carouselList(list: displays)) }
 
     private var holidayCountdown: HolidayCountdown? {
         HolidayCalculator.shared.nextOrOngoing(
             periods: LegalHolidays.shared.periods(),
-            today: DateCalculator.shared.today(),
+            today: todayClock.today,
         )
     }
 
@@ -55,6 +59,37 @@ struct HomeView: View {
                 selectedId = nil
             }
         }
+        .onChange(of: scenePhase) { phase in
+            // Re-sync reminders (refills pre-scheduled slots and removes orphans) when returning to
+            // foreground; also refresh "today" immediately when coming back from background.
+            if phase == .active {
+                todayClock.refresh()
+                ReminderScheduler.shared.rescheduleAll(events: store.events)
+            }
+        }
+        .onChange(of: heroSlides.count) { count in
+            if heroPage >= count {
+                heroPage = max(0, count - 1)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nodOpenEventFromNotification)) { note in
+            if let id = note.userInfo?["eventId"] as? String {
+                openEventFromNotification(id)
+            }
+        }
+        .task {
+            // Drain a cold-start notification tap buffered before views subscribed.
+            if let pending = ReminderNotificationDelegate.pendingEventId {
+                ReminderNotificationDelegate.pendingEventId = nil
+                openEventFromNotification(pending)
+            }
+        }
+    }
+
+    private func openEventFromNotification(_ id: String) {
+        guard store.event(id: id) != nil else { return }
+        // Reuse existing deep-link flow (sets sidebar selection and updates detail on both widths).
+        deepLinkEventId = id
     }
 
     // MARK: - Sidebar (list column; the only column on compact width)
@@ -121,12 +156,13 @@ struct HomeView: View {
 
     private var heroCarousel: some View {
         VStack(spacing: 12) {
-            TabView {
-                ForEach(displays, id: \.id) { item in
-                    EventHeroCard(display: item)
+            TabView(selection: $heroPage) {
+                ForEach(Array(heroSlides.enumerated()), id: \.element.id) { index, item in
+                    EventHeroCard(display: item, today: todayClock.today)
                         .onTapGesture {
                             selectedId = item.id
                         }
+                        .tag(index)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -134,14 +170,16 @@ struct HomeView: View {
             .background(NodTheme.n50)
             .clipShape(RoundedRectangle(cornerRadius: 16))
 
-            HStack(spacing: 6) {
-                ForEach(Array(displays.indices.prefix(6)), id: \.self) { i in
-                    Capsule()
-                        .fill(i == 0 ? NodTheme.n700 : NodTheme.n300)
-                        .frame(width: i == 0 ? 18 : 6, height: 6)
+            if heroSlides.count > 1 {
+                HStack(spacing: 6) {
+                    ForEach(0..<heroSlides.count, id: \.self) { i in
+                        Capsule()
+                            .fill(i == heroPage ? NodTheme.n700 : NodTheme.n300)
+                            .frame(width: i == heroPage ? 18 : 6, height: 6)
+                    }
                 }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
         }
     }
 
@@ -218,17 +256,18 @@ struct AddEventToolbarItem: ToolbarContent {
 
 private struct EventHeroCard: View {
     let display: DayEventDisplay
+    let today: Kotlinx_datetimeLocalDate
 
     private var heroNumber: String {
         let target = DateCalculator.shared.detailTargetDate(event: display)
-        let bd = DateCalculator.shared.convertDuration(from: DateCalculator.shared.today(), to: target)
+        let bd = DateCalculator.shared.convertDuration(from: today, to: target)
         let shown = DateCalculator.shared.formatDuration(b: bd, unit: HomeUnitPrefs.unit)
         return String(shown.value)
     }
 
     private var heroSuffix: String {
         let target = DateCalculator.shared.detailTargetDate(event: display)
-        let bd = DateCalculator.shared.convertDuration(from: DateCalculator.shared.today(), to: target)
+        let bd = DateCalculator.shared.convertDuration(from: today, to: target)
         let shown = DateCalculator.shared.formatDuration(b: bd, unit: HomeUnitPrefs.unit)
         return [shown.unitLabel, shown.rest].filter { !$0.isEmpty }.joined(separator: " ")
     }
