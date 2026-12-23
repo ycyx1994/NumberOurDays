@@ -255,6 +255,45 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
+            SectionLabel(stringResource(R.string.about_section))
+            val appVersionText = remember {
+                runCatching {
+                    val pi = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        context.packageManager.getPackageInfo(
+                            context.packageName,
+                            android.content.pm.PackageManager.PackageInfoFlags.of(0),
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        context.packageManager.getPackageInfo(context.packageName, 0)
+                    }
+                    val code = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        pi.longVersionCode
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pi.versionCode.toLong()
+                    }
+                    AboutInfo.versionLabel(pi.versionName, code)
+                }.getOrDefault("-")
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                AboutRow(stringResource(R.string.about_version), appVersionText)
+                AboutRow(stringResource(R.string.about_platform), stringResource(R.string.about_platform_android))
+                AboutRow(stringResource(R.string.about_storage), stringResource(R.string.about_storage_value))
+                AboutRow(
+                    stringResource(R.string.about_backup),
+                    stringResource(R.string.about_backup_value, AboutInfo.BACKUP_SCHEMA_VERSION),
+                )
+                AboutRow(stringResource(R.string.about_holiday_source), stringResource(R.string.about_holiday_source_value))
+                AboutRow(stringResource(R.string.about_font_credit), stringResource(R.string.about_font_credit_value))
+            }
+            Spacer(Modifier.height(20.dp))
             Spacer(Modifier.height(36.dp))
             Text(
                 stringResource(R.string.footer),
@@ -344,6 +383,24 @@ fun SettingsScreen(onBack: () -> Unit) {
 @Composable
 private fun SectionLabel(text: String) {
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+}
+
+@Composable
+private fun AboutRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Spacer(Modifier.weight(1f))
+        Text(
+            value,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            textAlign = TextAlign.End,
+            modifier = Modifier.padding(start = 12.dp),
+        )
+    }
 }
 
 private val ToneGreenBg = Color(0xFFE3ECE1)

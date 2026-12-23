@@ -1,5 +1,10 @@
 const store = require('../../storage/events')
 
+function formatWeappVersion(rawVersion) {
+  const s = String(rawVersion == null ? '' : rawVersion).trim()
+  return s || '开发版'
+}
+
 Page({
   data: {
     count: 0,
@@ -8,6 +13,19 @@ Page({
     unitIndex: 0,
     unitLabels: ['天', '月', '年'],
     unitValues: ['DAY', 'MONTH', 'YEAR'],
+    appVersion: '',
+  },
+  onLoad() {
+    let appVersion = '开发版'
+    try {
+      if (typeof wx.getAccountInfoSync === 'function') {
+        const info = wx.getAccountInfoSync()
+        appVersion = formatWeappVersion(info && info.miniProgram && info.miniProgram.version)
+      }
+    } catch (e) {
+      // Devtools or older hosts without getAccountInfoSync fall back to 开发版.
+    }
+    this.setData({ appVersion })
   },
   onShow() {
     const u = wx.getStorageSync('nod:home_unit') || 'DAY'
@@ -121,3 +139,5 @@ Page({
     })
   },
 })
+
+module.exports = { formatWeappVersion }
