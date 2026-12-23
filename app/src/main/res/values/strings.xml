@@ -122,4 +122,16 @@
   <string name="delete_confirm_message">删除后无法恢复，确定删除这条纪念日吗？</string>
   <string name="home_unit_title">首页大卡单位</string>
   <string name="home_unit_hint">首页轮播数字按天 / 月 / 年显示</string>
+    <string name="about_section">关于</string>
+    <string name="about_version">版本</string>
+    <string name="about_platform">平台</string>
+    <string name="about_platform_android">Android</string>
+    <string name="about_storage">数据存储</string>
+    <string name="about_storage_value">仅保存在本机，不上传云端</string>
+    <string name="about_backup">备份格式</string>
+    <string name="about_backup_value">JSON · schema v%1$d（与 iOS / 小程序互通）</string>
+    <string name="about_holiday_source">假日数据</string>
+    <string name="about_holiday_source_value">国务院 2026 / 2027 放假通知</string>
+    <string name="about_font_credit">数字字体</string>
+    <string name="about_font_credit_value">Barlow Condensed（SIL OFL 1.1）</string>
 </resources>

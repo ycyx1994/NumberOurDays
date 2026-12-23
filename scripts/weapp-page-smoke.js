@@ -53,6 +53,9 @@ global.wx = {
   setNavigationBarTitle(opts) {
     lastNavTitle = opts && opts.title
   },
+  getAccountInfoSync() {
+    return { miniProgram: { version: global.__mockMiniVersion != null ? global.__mockMiniVersion : '1.1.1' } }
+  },
   setClipboardData() {},
 }
 global.App = () => {}
@@ -328,4 +331,28 @@ try {
 // Original data untouched by failed operations.
 assert.ok(store.getEvent('keep1') !== null, 'failed writes must not corrupt existing stored data')
 
-console.log('weapp page smoke ok — all edit/storage/route/star/quota/merge/bundle checks passed')
+// 12. About section: real mini program version display with 开发版 fallback and WXML bindings.
+const settingsPath = path.join(root, 'miniprogram/packageApp/pages/settings/settings.js')
+global.Page = () => {}
+delete require.cache[settingsPath]
+const settingsExports = require(settingsPath)
+assert.equal(settingsExports.formatWeappVersion('1.1.1'), '1.1.1')
+assert.equal(settingsExports.formatWeappVersion('  '), '开发版')
+assert.equal(settingsExports.formatWeappVersion(null), '开发版')
+
+global.__mockMiniVersion = '1.1.1'
+const spAbout = instantiatePage(settingsPath)
+spAbout.onLoad()
+assert.equal(spAbout.data.appVersion, '1.1.1')
+
+global.__mockMiniVersion = ''
+const spDevAbout = instantiatePage(settingsPath)
+spDevAbout.onLoad()
+assert.equal(spDevAbout.data.appVersion, '开发版')
+global.__mockMiniVersion = null
+
+const settingsWxml = fs.readFileSync(path.join(root, 'miniprogram/packageApp/pages/settings/settings.wxml'), 'utf8')
+assert.ok(settingsWxml.includes('关于'), 'settings WXML must include 关于 section')
+assert.ok(settingsWxml.includes('{{appVersion}}'), 'settings WXML must bind appVersion')
+
+console.log('weapp page smoke ok — all edit/storage/route/star/quota/merge/about/bundle checks passed')

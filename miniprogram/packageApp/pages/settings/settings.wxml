@@ -27,6 +27,16 @@
     <view class="btn-danger" bindtap="onClear">清空全部</view>
 
     <view wx:if="{{message}}" class="msg">{{message}}</view>
-    <view class="foot">数日子小程序 · 本地数据，请先导出再清缓存</view>
   </view>
+
+  <view class="card about-card">
+    <view class="about-title">关于</view>
+    <view class="info-row"><text class="info-key">版本</text><text class="info-val">{{appVersion}}</text></view>
+    <view class="info-row"><text class="info-key">平台</text><text class="info-val">微信小程序</text></view>
+    <view class="info-row"><text class="info-key">数据存储</text><text class="info-val">仅保存在本机微信存储</text></view>
+    <view class="info-row"><text class="info-key">备份格式</text><text class="info-val">JSON · schema v1（与 Android / iOS 互通）</text></view>
+    <view class="info-row"><text class="info-key">假日数据</text><text class="info-val">国务院 2026 / 2027 放假通知</text></view>
+  </view>
+
+  <view class="foot">数日子小程序 · 本地数据，请先导出再清缓存</view>
 </view>

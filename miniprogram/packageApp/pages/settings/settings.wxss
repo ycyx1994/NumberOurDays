@@ -16,3 +16,10 @@
   color: #4a453e;
   margin: 12rpx 0 20rpx;
 }
+
+.about-card { margin-top: 24rpx; }
+.about-title { font-size: 28rpx; font-weight: 600; margin-bottom: 8rpx; }
+.info-row { display: flex; align-items: flex-start; justify-content: space-between; padding: 14rpx 0; }
+.info-row + .info-row { border-top: 1rpx solid #e7e0d5; }
+.info-key { color: #8a8175; font-size: 24rpx; flex-shrink: 0; }
+.info-val { color: #1c1916; font-size: 24rpx; text-align: right; flex: 1; margin-left: 24rpx; }

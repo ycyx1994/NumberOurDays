@@ -92,6 +92,17 @@ struct SettingsView: View {
                             .foregroundStyle(NodTheme.n500)
                     }
                 }
+                Section {
+                    LabeledContent("版本", value: appVersionText)
+                    LabeledContent("平台", value: "iOS")
+                    LabeledContent("数据存储", value: "仅保存在本机，不上传云端")
+                    LabeledContent("备份格式", value: "JSON · schema v1（与 Android 互通）")
+                    LabeledContent("假日数据", value: "国务院 2026 / 2027 放假通知")
+                } header: {
+                    Text("关于")
+                } footer: {
+                    Text("数据保存在本机与小组件共享容器中，换机或删除 App 前请先导出 JSON 备份。")
+                }
             }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
@@ -207,6 +218,13 @@ struct SettingsView: View {
                 Text("将删除本地全部 \(store.events.count) 条纪念日并取消对应提醒，此操作不可撤销。")
             })
         }
+    }
+
+    private var appVersionText: String {
+        let info = Bundle.main.infoDictionary
+        let shortVersion = info?["CFBundleShortVersionString"] as? String ?? "-"
+        let build = info?["CFBundleVersion"] as? String ?? "-"
+        return "\(shortVersion) (\(build))"
     }
 
     private func defaultBackupName() -> String {
