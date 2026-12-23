@@ -27,10 +27,21 @@ class RoomEventRepository(private val context: Context) : EventRepository {
     private val _events = MutableStateFlow<List<DayEvent>>(emptyList())
     override val events: StateFlow<List<DayEvent>> = _events.asStateFlow()
 
+    private val _initialLoaded = MutableStateFlow(false)
+    override val initialLoaded: StateFlow<Boolean> = _initialLoaded.asStateFlow()
+
     init {
         scope.launch {
             migrateFromPrefsIfNeeded()
             ensureDemoIfEmpty()
+            // Re-arm exact alarms on cold start: force-stop, exact-alarm permission revoke/grant, and
+            // cloud-backup restore clear AlarmManager entries while Room rows keep remindEnabled=true.
+            val initialRows = dao.getAll()
+            ReminderScheduler.rescheduleAll(context, initialRows.map { it.toDomain() })
+            // Publish initial snapshot BEFORE flipping initialLoaded so observers never see
+            // initialLoaded=true paired with a stale emptyList().
+            _events.value = initialRows.map { it.toDomain() }
+            _initialLoaded.value = true
             dao.observeAll().collect { rows ->
                 _events.value = rows.map { it.toDomain() }
             }

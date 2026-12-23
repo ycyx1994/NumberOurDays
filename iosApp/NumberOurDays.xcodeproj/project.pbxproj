@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0CAE3A2D457A7BFD3FDED1D2 /* Shared.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = FAE42A66C08C9B0FED3EAC97 /* Shared.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		17AF59C0F1E9A271E778E6D0 /* EditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A767E278549D7A56529AF79D /* EditView.swift */; };
 		388D9B900F6003FD8D93067F /* NumberOurDaysWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 175A15E75C8DE864F63AD4CC /* NumberOurDaysWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4CE28A16EABB9203EC4735EC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1111CCD32DC1FC8AB6468985 /* Assets.xcassets */; };
@@ -38,17 +37,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		C33FD2C46D2F059264F7D07E /* Embed Frameworks */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				0CAE3A2D457A7BFD3FDED1D2 /* Shared.framework in Embed Frameworks */,
-			);
-			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		FD78462A4AACB842FC05A76D /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -182,7 +170,6 @@
 				FD59C01C85FB695994CC692B /* Resources */,
 				D58A51DEB0DE9A79CB01BDA4 /* Frameworks */,
 				FD78462A4AACB842FC05A76D /* Embed Foundation Extensions */,
-				C33FD2C46D2F059264F7D07E /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
@@ -221,7 +208,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					57DD000CD1CB2DD54FE425C5 = {
 						DevelopmentTeam = XH8FSCQ9WR;

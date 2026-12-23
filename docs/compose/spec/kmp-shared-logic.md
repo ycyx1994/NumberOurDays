@@ -34,7 +34,7 @@ NumberOurDays 的领域逻辑（日期计算、节假日、重复规则、备份
 ### 模块边界
 
 - 新增 Gradle 模块 `:shared`（`kotlin("multiplatform")` + `com.android.library`）。
-- 目标：`androidTarget`、`jvm`（本地测试）、`iosArm64` / `iosSimulatorArm64` / `iosX64`（framework `baseName = "Shared"`，本迭代不产出 iOS App）。
+- 目标：`androidTarget`、`jvm`（本地测试）、`js`（Kotlin/JS CommonJS，后续小程序复用）、`iosArm64` / `iosSimulatorArm64` / `iosX64`（framework `baseName = "Shared"`）。
 - `:app` 依赖 `:shared`，UI 与系统能力（Compose、Widget、WorkManager、通知、SAF）仍留在 Android。
 
 ### 包名与导出
@@ -117,7 +117,7 @@ Android `RoomEventRepository(context)` 实现该接口并保留副作用（提�
 
 `shared/src/commonTest`（`kotlin.test`）：
 
-- `DateCalculator`：`ResolveNextDateTest`、`DurationBreakdownTest`、`DragReorderTest`
+- `DateCalculator`：`ResolveNextDateTest`、`DurationBreakdownTest`、`SortEventsTest`（原 `DragReorderTest` 已随拖拽排序移除删除）
 - `HolidayCalculatorTest`
 - `ReminderTimingTest`
 - `DayEventCodecTest`（serialize/parse/merge/时间戳缺省）

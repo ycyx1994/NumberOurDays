@@ -26,13 +26,20 @@ struct HolidayWidgetModel: Identifiable {
 }
 
 enum WidgetDataProvider {
-    static func nearestDay() -> NearestDayModel? {
+    /// Percent-encoded deep link URL so ids containing '&', space, '#', or '/' stay intact in URL path.
+    static func eventURL(id: String) -> URL? {
+        let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
+        return URL(string: "numberourdays://event/\(encoded)")
+    }
+
+    static func nearestDay(ref: Kotlinx_datetimeLocalDate = DateCalculator.shared.today()) -> NearestDayModel? {
         let events = loadEvents()
         guard !events.isEmpty else { return nil }
         let displays = Array(
             DateCalculator.shared.sortEvents(
                 list: events.map {
-                    DateCalculator.shared.computeDisplay(event: $0, ref: DateCalculator.shared.today())
+                    DateCalculator.shared.computeDisplay(event: $0, ref: ref)
                 }
             )
         )
@@ -46,10 +53,10 @@ enum WidgetDataProvider {
         )
     }
 
-    static func holiday() -> HolidayWidgetModel? {
+    static func holiday(ref: Kotlinx_datetimeLocalDate = DateCalculator.shared.today()) -> HolidayWidgetModel? {
         guard let countdown = HolidayCalculator.shared.nextOrOngoing(
             periods: LegalHolidays.shared.periods(),
-            today: DateCalculator.shared.today()
+            today: ref
         ) else { return nil }
         let ongoing = countdown.status == HolidayStatus.ongoing
         let start = DateCalculator.shared.format(date: countdown.period.start)
@@ -94,23 +101,30 @@ enum WidgetDataProvider {
         }
     }
 
-    /// Midnight-aligned timeline entries for the next few days.
+    /// Timeline: entry 0 effective immediately (now), followed by the next 3 midnights.
+    /// Each entry computes its countdown/holiday relative to THAT entry's calendar day so days
+    /// decrement across midnight even if the user never opens the app.
     static func timeline() -> Timeline<DayWidgetEntry> {
         let calendar = Calendar.current
         let now = Date()
-        var entries: [DayWidgetEntry] = []
-        for dayOffset in 0..<4 {
-            guard let entryDate = calendar.date(
-                byAdding: .day,
-                value: dayOffset,
-                to: calendar.startOfDay(for: now)
-            ) else { continue }
-            entries.append(
-                DayWidgetEntry(
-                    date: entryDate,
-                    nearest: nearestDay(),
-                    holiday: holiday()
-                )
+        let todayStart = calendar.startOfDay(for: now)
+        var entryDates: [Date] = [now]
+        for dayOffset in 1...3 {
+            if let d = calendar.date(byAdding: .day, value: dayOffset, to: todayStart) {
+                entryDates.append(d)
+            }
+        }
+        let entries: [DayWidgetEntry] = entryDates.map { entryDate in
+            let comps = calendar.dateComponents([.year, .month, .day], from: entryDate)
+            let localDate = Kotlinx_datetimeLocalDate(
+                year: Int32(comps.year ?? 2026),
+                monthNumber: Int32(comps.month ?? 1),
+                dayOfMonth: Int32(comps.day ?? 1)
+            )
+            return DayWidgetEntry(
+                date: entryDate,
+                nearest: nearestDay(ref: localDate),
+                holiday: holiday(ref: localDate)
             )
         }
         return Timeline(entries: entries, policy: .atEnd)

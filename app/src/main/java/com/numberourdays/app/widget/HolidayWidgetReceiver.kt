@@ -70,11 +70,6 @@ class HolidayWidgetReceiver : AppWidgetProvider() {
     companion object {
         const val EXTRA_OPEN_HOLIDAYS = "com.numberourdays.app.extra.OPEN_HOLIDAYS"
 
-        /** Rough cell breakpoints in dp (launcher-reported min box). */
-        private const val DP_1X1 = 85
-        private const val DP_STRIP = 95
-        private const val DP_WIDE = 280
-
         fun requestRefresh(context: Context) {
             val intent = Intent(context, HolidayWidgetReceiver::class.java).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
@@ -93,40 +88,17 @@ class HolidayWidgetReceiver : AppWidgetProvider() {
                 DateCalculator.today(),
             )
 
-        /**
-         * 1×1 both sides tiny; 2×1 a short strip; 2×2 near-square card with
-         * full meta; wide horizontal when very wide.
-         */
-        private fun layoutFor(widthDp: Int, heightDp: Int): Int {
-            val square = widthDp >= 90 && heightDp >= 90
-            val strip = heightDp <= DP_STRIP || (widthDp > heightDp * 1.8)
-            return when {
-                widthDp <= DP_1X1 && heightDp <= DP_1X1 -> R.layout.widget_holiday_1x1
-                widthDp >= DP_WIDE && heightDp < 140 -> R.layout.widget_holiday_wide
-                square && !strip -> R.layout.widget_holiday
-                strip -> R.layout.widget_holiday_2x1
-                else -> R.layout.widget_holiday
-            }
-        }
-
-        private fun numberSizeFor(layout: Int): Float = when (layout) {
-            R.layout.widget_holiday_1x1 -> 36f
-            R.layout.widget_holiday_2x1 -> 32f
-            R.layout.widget_holiday_wide -> 56f
-            else -> 40f
-        }
-
         private fun buildViews(
             context: Context,
             countdown: HolidayCountdown?,
             options: Bundle,
         ): RemoteViews {
-            val density = context.resources.displayMetrics.density
-            val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
-            val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
-            val widthDp = (minW / density).toInt().coerceAtLeast(40)
-            val heightDp = (minH / density).toInt().coerceAtLeast(40)
-            val layout = layoutFor(widthDp, heightDp)
+            // OPTION_APPWIDGET_MIN_WIDTH / HEIGHT are already in dp — never divide by density.
+            val rawW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            val rawH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            val widthDp = if (rawW > 0) rawW else 120
+            val heightDp = if (rawH > 0) rawH else 80
+            val layout = WidgetLayoutRules.holidayLayoutFor(widthDp, heightDp)
             val views = RemoteViews(context.packageName, layout)
             val sp = context.resources.displayMetrics.scaledDensity
             val emptyTitle = context.getString(R.string.widget_holiday_empty)
@@ -143,20 +115,25 @@ class HolidayWidgetReceiver : AppWidgetProvider() {
                     DateCalculator.format(countdown.period.start) +
                         " ~ " + DateCalculator.format(countdown.period.end)
             }
+            val ongoing = countdown?.status == HolidayStatus.ONGOING
             val valueText = when {
                 countdown == null -> ""
-                countdown.status == HolidayStatus.ONGOING -> "0"
+                // Ongoing vacation must not render a misleading "0 天" number.
+                ongoing -> ""
                 else -> countdown.daysUntilStart.toString()
             }
             val bmp = if (valueText.isEmpty()) {
                 null
             } else {
-                numberBitmap(context, valueText, numberSizeFor(layout) * sp)
+                numberBitmap(context, valueText, WidgetLayoutRules.holidayNumberSizeSp(layout) * sp)
             }
 
             when (layout) {
                 R.layout.widget_holiday_1x1 -> {
-                    views.setTextViewText(R.id.widget_title, title)
+                    views.setTextViewText(
+                        R.id.widget_title,
+                        if (ongoing) context.getString(R.string.holiday_ongoing) else title,
+                    )
                     if (bmp != null) {
                         views.setImageViewBitmap(R.id.widget_value, bmp)
                     } else {
@@ -166,7 +143,10 @@ class HolidayWidgetReceiver : AppWidgetProvider() {
                 R.layout.widget_holiday_2x1 -> {
                     views.setTextViewText(R.id.widget_tag, legal)
                     views.setTextViewText(R.id.widget_title, title)
-                    views.setTextViewText(R.id.widget_unit, unit)
+                    views.setTextViewText(
+                        R.id.widget_unit,
+                        if (ongoing) context.getString(R.string.holiday_ongoing) else unit,
+                    )
                     if (bmp != null) {
                         views.setImageViewBitmap(R.id.widget_value, bmp)
                     } else {
@@ -177,7 +157,7 @@ class HolidayWidgetReceiver : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_tag, legal)
                     views.setTextViewText(R.id.widget_title, title)
                     views.setTextViewText(R.id.widget_meta, meta)
-                    views.setTextViewText(R.id.widget_unit, unit)
+                    views.setTextViewText(R.id.widget_unit, if (ongoing) "" else unit)
                     if (bmp != null) {
                         views.setImageViewBitmap(R.id.widget_value, bmp)
                     } else {
@@ -188,7 +168,7 @@ class HolidayWidgetReceiver : AppWidgetProvider() {
                     // 2×2 — full card: tag, name, big number + unit, date range
                     views.setTextViewText(R.id.widget_tag, legal)
                     views.setTextViewText(R.id.widget_title, title)
-                    views.setTextViewText(R.id.widget_unit, unit)
+                    views.setTextViewText(R.id.widget_unit, if (ongoing) "" else unit)
                     views.setTextViewText(R.id.widget_meta, meta)
                     if (bmp != null) {
                         views.setImageViewBitmap(R.id.widget_value, bmp)

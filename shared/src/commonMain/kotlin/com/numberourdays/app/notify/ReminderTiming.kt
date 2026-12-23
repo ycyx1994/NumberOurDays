@@ -2,7 +2,6 @@ package com.numberourdays.app.notify
 
 import com.numberourdays.app.data.RepeatUnit
 import com.numberourdays.app.domain.DateCalculator
-import kotlin.math.max
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.Instant
@@ -33,25 +32,28 @@ object ReminderTiming {
         notBefore: Long = now,
     ): Long? {
         val anchor = DateCalculator.parse(anchorDate) ?: return null
-        val zonedNow = Instant.fromEpochMilliseconds(now).toLocalDateTime(zone)
-        val today = zonedNow.date
-        val step = max(1, interval)
+        // Unified cutoff: fire time must be strictly after BOTH now and notBefore, so a future
+        // notBefore never returns null for a reachable slot and a past notBefore never returns a past fire time.
+        val cutoff = maxOf(now, notBefore)
+        val cutoffDate = Instant.fromEpochMilliseconds(cutoff).toLocalDateTime(zone).date
+        val step = interval.coerceIn(1, 999)
 
         val target: LocalDate = if (unit == RepeatUnit.NONE) {
-            if (anchor < today) return null
+            if (anchor < cutoffDate) return null
             anchor
         } else {
-            var candidate = DateCalculator.resolveNextDate(anchorDate, unit, step, today)
-            if (atHour(candidate, hourOfDay, minuteOfHour, zone) <= notBefore) {
+            var candidate = DateCalculator.resolveNextDate(anchorDate, unit, step, cutoffDate)
+            if (atHour(candidate, hourOfDay, minuteOfHour, zone) <= cutoff) {
+                // Next occurrence strictly after candidate's calendar date (candidate itself is an occurrence).
                 candidate = DateCalculator.resolveNextDate(
-                    anchorDate, unit, step, today.plus(DatePeriod(days = 1)),
+                    anchorDate, unit, step, candidate.plus(DatePeriod(days = 1)),
                 )
             }
             candidate
         }
 
         val fireAt = atHour(target, hourOfDay, minuteOfHour, zone)
-        if (fireAt <= notBefore) return null
+        if (fireAt <= cutoff) return null
         return fireAt
     }
 

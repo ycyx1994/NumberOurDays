@@ -47,7 +47,7 @@ Page({
     this.setData({ unit: e.currentTarget.dataset.unit }, this.computeUnits)
   },
   onEdit() {
-    wx.navigateTo({ url: `/packageApp/pages/edit/edit?id=${this.data.id}` })
+    wx.navigateTo({ url: `/packageApp/pages/edit/edit?id=${encodeURIComponent(this.data.id)}` })
   },
   onDelete() {
     wx.showModal({
@@ -56,7 +56,12 @@ Page({
       confirmColor: '#D4553A',
       success: (res) => {
         if (!res.confirm) return
-        store.remove(this.data.id)
+        try {
+          store.remove(this.data.id)
+        } catch (e) {
+          if (wx.showToast) wx.showToast({ title: '删除失败，存储写入异常', icon: 'none' })
+          return
+        }
         wx.navigateBack()
       },
     })

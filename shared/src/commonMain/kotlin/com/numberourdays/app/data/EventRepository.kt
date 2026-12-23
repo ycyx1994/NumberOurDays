@@ -8,6 +8,11 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface EventRepository {
     val events: StateFlow<List<DayEvent>>
+    /**
+     * False until the first database snapshot (after legacy prefs migration) has been published
+     * into [events]. UI edit/detail screens must wait for this before treating a missing id as absent.
+     */
+    val initialLoaded: StateFlow<Boolean>
     fun loadEvents(): List<DayEvent>
     fun getEvent(id: String): DayEvent?
     fun upsert(event: DayEvent)

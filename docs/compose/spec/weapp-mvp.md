@@ -80,7 +80,7 @@ shared/               唯一业务源（commonMain → android/ios/js）
 
 - 旧 Taro 仓合并、RN、H5
 - 订阅消息 / 推送
-- 法定假日 UI
+- 法定假日 UI（仅指 MVP 当时范围；后续提交 `12626e4` / `c491659` 已补充法定假日页与年份分组列表）
 - 上线审核、AppID 绑定（可留 `project.config.json` 占位）
 
 ## Tasks

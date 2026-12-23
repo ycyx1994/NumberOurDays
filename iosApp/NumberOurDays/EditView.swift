@@ -15,6 +15,7 @@ struct EditView: View {
     @State private var remindOn = false
     @State private var remindTime = Calendar.current.date(from: DateComponents(hour: 8, minute: 0)) ?? Date()
     @State private var errorText: String?
+    @State private var showNotificationSettingsAlert = false
 
     var body: some View {
         NavigationStack {
@@ -34,7 +35,7 @@ struct EditView: View {
                 Section {
                     Toggle("开启重复", isOn: $repeatOn)
                     if repeatOn {
-                        Stepper("每 \(repeatInterval) 次", value: $repeatInterval, in: 1...99)
+                        Stepper("每 \(repeatInterval) 次", value: $repeatInterval, in: 1...999)
                         Picker("单位", selection: $repeatUnit) {
                             Text("天").tag(RepeatUnit.day)
                             Text("周").tag(RepeatUnit.week)
@@ -114,6 +115,26 @@ struct EditView: View {
                     repeatUnit = .day
                 }
             }
+            .onChange(of: remindOn) { on in
+                if on {
+                    Task {
+                        let granted = await ReminderScheduler.shared.ensureAuthorization()
+                        if !granted {
+                            showNotificationSettingsAlert = true
+                        }
+                    }
+                }
+            }
+            .alert("系统通知权限未开启", isPresented: $showNotificationSettingsAlert, actions: {
+                Button("去系统设置") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                Button("知道了", role: .cancel) {}
+            }, message: {
+                Text("提醒开关会保留，但 iOS 系统通知权限被拒时不会弹出提醒。请到「设置 → 通知 → 数日子」开启允许通知。")
+            })
         }
     }
 
@@ -223,6 +244,10 @@ struct EditView: View {
             updatedAt: now
         )
         store.upsert(event)
+        if remindOn {
+            // Request system permission if not yet determined (non-blocking for saving).
+            Task { _ = await ReminderScheduler.shared.ensureAuthorization() }
+        }
         dismiss()
     }
 }

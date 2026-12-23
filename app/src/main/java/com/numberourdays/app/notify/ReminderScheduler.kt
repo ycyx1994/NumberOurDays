@@ -16,7 +16,7 @@ object ReminderScheduler {
 
     private const val ACTION = "com.numberourdays.app.action.REMINDER"
 
-    fun schedule(context: Context, event: DayEvent, afterFire: Boolean = false) {
+    fun schedule(context: Context, event: DayEvent) {
         if (!event.remindEnabled) {
             cancel(context, event.id)
             return
@@ -50,6 +50,14 @@ object ReminderScheduler {
     fun cancel(context: Context, eventId: String) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         am.cancel(pendingIntent(context, eventId))
+    }
+
+    /**
+     * Idempotently align alarms with [events]: enabled reminders are scheduled (same PendingIntent
+     * replaces prior entries) and events with reminders disabled are cancelled.
+     */
+    fun rescheduleAll(context: Context, events: List<DayEvent>) {
+        events.forEach { schedule(context, it) }
     }
 
     fun canScheduleExact(context: Context): Boolean {

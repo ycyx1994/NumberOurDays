@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -108,8 +110,41 @@ fun EditScreen(
 ) {
     val repo = App.repository
     val events by repo.events.collectAsState()
+    val initialLoaded by repo.initialLoaded.collectAsState()
     val context = LocalContext.current
     val existing = eventId?.let { id -> events.find { it.id == id } }
+
+    // Gate before declaring form rememberSaveable state: initializing before Room's first snapshot
+    // would lock blank/default fields and later overwrite the real event on save.
+    if (eventId != null && !initialLoaded) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = { NodTopBar(title = stringResource(R.string.edit), onBack = onBack) },
+        ) { padding ->
+            Box(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        }
+        return
+    }
+    if (eventId != null && existing == null) {
+        // Unknown or deleted id is NOT an "add" form — never let save fall back to creating/overwriting.
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = { NodTopBar(title = stringResource(R.string.detail), onBack = onBack) },
+        ) { padding ->
+            Text(
+                text = stringResource(R.string.event_missing),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+            )
+        }
+        return
+    }
+
     val today = rememberCurrentDate()
 
     var title by rememberSaveable { mutableStateOf(existing?.title.orEmpty()) }
@@ -468,11 +503,18 @@ fun EditScreen(
                         showExactAlarmDialog = false
                         val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                             android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                .setData(android.net.Uri.parse("package:${context.packageName}"))
                         } else {
                             android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                                 .setData(android.net.Uri.fromParts("package", context.packageName, null))
                         }
-                        runCatching { context.startActivity(intent) }
+                        val appDetailsIntent = android.content.Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.fromParts("package", context.packageName, null),
+                        )
+                        val target = if (intent.resolveActivity(context.packageManager) != null) intent else appDetailsIntent
+                        runCatching { context.startActivity(target) }
+                            .onFailure { runCatching { context.startActivity(appDetailsIntent) } }
                         onSaved()
                     },
                 ) { Text(stringResource(R.string.exact_alarm_go)) }

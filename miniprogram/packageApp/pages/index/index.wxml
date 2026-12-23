@@ -9,7 +9,7 @@
     >
       <swiper-item wx:for="{{slides}}" wx:key="id" data-id="{{item.id}}" bindtap="onOpen">
         <view class="hero card">
-          <view class="hero-tag">下一个 · {{item.label}}</view>
+          <view class="hero-tag">{{item.heroTag}}</view>
           <view class="hero-title">{{item.title}}</view>
           <view class="hero-days">{{heroValue}}<text class="hero-unit">{{heroSuffix}}</text></view>
           <view class="hero-date">{{item.date}}</view>
@@ -38,7 +38,7 @@
   <view class="section-title">全部纪念日</view>
   <view class="list">
     <view class="row" wx:for="{{displays}}" wx:key="id" data-id="{{item.id}}" bindtap="onOpen">
-      <view class="star {{item.starred ? 'on' : ''}}">{{item.starred ? '★' : '☆'}}</view>
+      <view class="star {{item.starred ? 'on' : ''}}" catchtap="onToggleStar" data-id="{{item.id}}">{{item.starred ? '★' : '☆'}}</view>
       <view class="row-main">
         <view class="row-title">{{item.title}}</view>
         <view class="row-sub">{{item.date}} · {{item.kind === 'ELAPSED' ? '已过' : (item.kind === 'TODAY' ? '今天' : (item.repeatLabel || '倒数'))}}</view>

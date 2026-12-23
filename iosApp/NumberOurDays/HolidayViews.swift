@@ -58,8 +58,8 @@ struct HolidayEntryCard: View {
 
 struct HolidayListView: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var todayClock: TodayClock = TodayClock.shared
 
-    private let groups: [HolidayYearGroup]
     /// 已过完的年份默认收起
     @State private var collapsedYears: Set<Int>
 
@@ -68,8 +68,14 @@ struct HolidayListView: View {
             periods: LegalHolidays.shared.periods(),
             today: DateCalculator.shared.today(),
         )
-        self.groups = groups
         _collapsedYears = State(initialValue: Set(groups.filter { $0.allPast }.map { Int($0.year) }))
+    }
+
+    private var groups: [HolidayYearGroup] {
+        HolidayCalculator.shared.yearGroups(
+            periods: LegalHolidays.shared.periods(),
+            today: todayClock.today,
+        )
     }
 
     var body: some View {

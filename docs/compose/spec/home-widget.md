@@ -1,6 +1,6 @@
 ---
 feature: home-widget
-status: designed
+status: delivered
 updated: 2026-09-22
 branch: feature/home-widget
 commits: 8d39f93..<TBD>
@@ -9,6 +9,8 @@ commits: 8d39f93..<TBD>
 # Home Screen Widget (HyperOS-first)
 
 ## Report
+
+> 后续补记：widget 实现已随 `27d9860` / `407b5fb` 合入 `main`（状态更新为 delivered）；后续独立 review 修正了假日 widget 尺寸 dp 重复除以 density、纪念日 widget 恒返回 compact 布局且缺 `widget_unit` 等问题。T3 中的 USB 真机添加 widget 冒烟仍需真机复核。
 
 ## [S1] Problem
 

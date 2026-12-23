@@ -12,6 +12,9 @@ struct SettingsView: View {
     @State private var pendingImport: String?
     @State private var pendingImportNote: String?
     @State private var showImportConfirm = false
+    @State private var showClipboardReplaceConfirm = false
+    @State private var pendingClipboardReplace: String?
+    @State private var showClearAllConfirm = false
 
     var body: some View {
         NavigationStack {
@@ -55,13 +58,17 @@ struct SettingsView: View {
                     Button("从剪贴板导入（合并）") {
                         if let text = UIPasteboard.general.string {
                             store.importJSON(text, replace: false)
-                            message = store.message ?? "导入完成"
+                            message = store.message
+                        } else {
+                            message = "剪贴板为空"
                         }
                     }
                     Button("从剪贴板导入（覆盖）", role: .destructive) {
                         if let text = UIPasteboard.general.string {
-                            store.importJSON(text, replace: true)
-                            message = store.message ?? "已覆盖导入"
+                            pendingClipboardReplace = text
+                            showClipboardReplaceConfirm = true
+                        } else {
+                            message = "剪贴板为空"
                         }
                     }
                 }
@@ -76,8 +83,7 @@ struct SettingsView: View {
                 }
                 Section("危险操作") {
                     Button("清空全部", role: .destructive) {
-                        store.clearAll()
-                        message = "已清空"
+                        showClearAllConfirm = true
                     }
                 }
                 if let message {
@@ -118,6 +124,8 @@ struct SettingsView: View {
                 case .success:
                     message = "已导出备份文件"
                 case .failure(let err):
+                    let ns = err as NSError
+                    guard !(ns.domain == NSCocoaErrorDomain && ns.code == CocoaError.Code.userCancelled.rawValue) else { return }
                     message = "导出失败：\(err.localizedDescription)"
                 }
             }
@@ -128,7 +136,10 @@ struct SettingsView: View {
             ) { result in
                 guard case .success(let urls) = result, let url = urls.first else {
                     if case .failure(let err) = result {
-                        message = "打开失败：\(err.localizedDescription)"
+                        let ns = err as NSError
+                        if !(ns.domain == NSCocoaErrorDomain && ns.code == CocoaError.Code.userCancelled.rawValue) {
+                            message = "打开失败：\(err.localizedDescription)"
+                        }
                     }
                     return
                 }
@@ -152,14 +163,14 @@ struct SettingsView: View {
                 Button("合并") {
                     if let text = pendingImport {
                         store.importJSON(text, replace: false)
-                        message = store.message ?? "已合并导入"
+                        message = store.message
                     }
                     pendingImport = nil
                 }
                 Button("覆盖", role: .destructive) {
                     if let text = pendingImport {
                         store.importJSON(text, replace: true)
-                        message = store.message ?? "已覆盖导入"
+                        message = store.message
                     }
                     pendingImport = nil
                 }
@@ -169,6 +180,31 @@ struct SettingsView: View {
             }, message: {
                 let n = pendingImportNote.map { "，\($0)" } ?? ""
                 Text("将写入本地纪念日\(n)。合并保留本机独有，覆盖以文件为准。")
+            })
+            .alert("覆盖本地纪念日？", isPresented: $showClipboardReplaceConfirm, actions: {
+                Button("覆盖导入", role: .destructive) {
+                    if let text = pendingClipboardReplace {
+                        store.importJSON(text, replace: true)
+                        message = store.message
+                    }
+                    pendingClipboardReplace = nil
+                }
+                Button("取消", role: .cancel) {
+                    pendingClipboardReplace = nil
+                }
+            }, message: {
+                Text("将用剪贴板中的有效备份覆盖本地全部 \(store.events.count) 条纪念日，建议先导出备份。")
+            })
+            .alert("清空全部纪念日？", isPresented: $showClearAllConfirm, actions: {
+                Button("清空", role: .destructive) {
+                    store.clearAll()
+                    message = "已清空"
+                }
+                Button("取消", role: .cancel) {
+                    // no-op
+                }
+            }, message: {
+                Text("将删除本地全部 \(store.events.count) 条纪念日并取消对应提醒，此操作不可撤销。")
             })
         }
     }

@@ -38,7 +38,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: "AppIcon"
     dependencies:
       - framework: ../shared/build/xcode-frameworks/Shared.framework
-        embed: true
+        # Shared.framework is a static framework (isStatic = true) linked into the binary — do not embed.
+        embed: false
       - target: NumberOurDaysWidget
         embed: true
 

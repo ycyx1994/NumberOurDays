@@ -24,3 +24,5 @@ keystore.properties
 *.jks
 miniprogram/node_modules/
 miniprogram/libs/shared/node_modules/
+miniprogram/packageApp/libs/shared/node_modules/
+project.private.config.json

@@ -58,7 +58,7 @@ struct DayCountWidgetView: View {
         Group {
             if let model = entry.nearest {
                 content(model)
-                    .widgetURL(URL(string: "numberourdays://event/\(model.id)"))
+                    .widgetURL(WidgetDataProvider.eventURL(id: model.id))
             } else {
                 empty
                     .widgetURL(URL(string: "numberourdays://"))

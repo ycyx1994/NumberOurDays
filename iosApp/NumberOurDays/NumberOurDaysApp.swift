@@ -7,6 +7,11 @@ struct NumberOurDaysApp: App {
     @State private var deepLinkEventId: String?
     @State private var deepLinkHolidays = false
 
+    init() {
+        // Ensure UNUserNotificationCenter delegate is installed before the system delivers cold-start taps.
+        _ = ReminderScheduler.shared
+    }
+
     var body: some Scene {
         WindowGroup {
             HomeView(store: store, deepLinkEventId: $deepLinkEventId, deepLinkHolidays: $deepLinkHolidays)
@@ -24,17 +29,14 @@ struct NumberOurDaysApp: App {
 
     private func handleDeepLink(_ url: URL) {
         guard url.scheme == "numberourdays" else { return }
-        if url.host == "holidays" || url.path.contains("holidays") {
+        // Exact match for holiday target — never substring contains("holidays") (would hijack ids like "my-holidays-trip").
+        let isHolidayLink = url.host == "holidays" || ((url.host ?? "").isEmpty && url.path == "/holidays")
+        if isHolidayLink {
             deepLinkHolidays = true
             return
         }
-        // numberourdays://event/<id>
-        let id: String
-        if url.host == "event" {
-            id = url.lastPathComponent.isEmpty ? url.pathComponents.last ?? "" : url.lastPathComponent
-        } else {
-            id = url.lastPathComponent
-        }
+        // numberourdays://event/<id> — URL.lastPathComponent is percent-decoded by Foundation.
+        let id = url.lastPathComponent
         if !id.isEmpty, store.event(id: id) != nil {
             deepLinkEventId = id
         }

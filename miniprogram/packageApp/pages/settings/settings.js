@@ -17,7 +17,12 @@ Page({
   onHomeUnit(e) {
     const idx = Number(e.detail.value)
     const v = this.data.unitValues[idx]
-    wx.setStorageSync('nod:home_unit', v)
+    try {
+      wx.setStorageSync('nod:home_unit', v)
+    } catch (err) {
+      this.setData({ message: '首页单位保存失败：本地存储异常' })
+      return
+    }
     this.setData({ unitIndex: idx, message: '首页大卡单位：' + this.data.unitLabels[idx] })
   },
   onPasteInput(e) {
@@ -37,7 +42,13 @@ Page({
       this.setData({ message: '请先粘贴备份 JSON' })
       return
     }
-    const r = store.importJson(raw, replace)
+    let r
+    try {
+      r = store.importJson(raw, replace)
+    } catch (e) {
+      this.setData({ message: (e && e.message) || '导入失败：本地存储异常' })
+      return
+    }
     this.setData({
       message: r.message || (replace ? '已覆盖导入' : '已合并导入'),
       count: store.load().length,
@@ -99,7 +110,12 @@ Page({
       confirmColor: '#D4553A',
       success: (res) => {
         if (!res.confirm) return
-        store.clearAll()
+        try {
+          store.clearAll()
+        } catch (e) {
+          this.setData({ message: (e && e.message) || '清空失败：本地存储异常' })
+          return
+        }
         this.setData({ message: '已清空', count: 0, pasteText: '' })
       },
     })
